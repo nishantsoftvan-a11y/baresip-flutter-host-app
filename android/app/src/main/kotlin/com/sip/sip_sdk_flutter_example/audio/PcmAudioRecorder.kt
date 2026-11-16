@@ -84,12 +84,9 @@ class PcmAudioRecorder(
                     Log.i(TAG, "Hardware Acoustic Echo Canceler (AEC) enabled")
                 }
             }
-            if (AutomaticGainControl.isAvailable()) {
-                agc = AutomaticGainControl.create(audioSessionId)?.apply {
-                    enabled = true
-                    Log.i(TAG, "Hardware Automatic Gain Control (AGC) enabled")
-                }
-            }
+            // Note: Explicit AutomaticGainControl is intentionally omitted because
+            // VOICE_COMMUNICATION audio source already applies platform DSP gain control,
+            // and an extra AGC layer amplifies background floor noise/hiss.
             if (NoiseSuppressor.isAvailable()) {
                 ns = NoiseSuppressor.create(audioSessionId)?.apply {
                     enabled = true
@@ -102,6 +99,25 @@ class PcmAudioRecorder(
                 val directBuffer = ByteBuffer.allocateDirect(frameBytes)
                 val directArray = ByteArray(frameBytes)
                 val zeroArray = ByteArray(frameBytes)
+
+                // Pre-buffer 3 frames (60 ms cushion) into SDK uplink buffer before
+                // entering real-time loop to absorb clock drift and prevent 'tx aubuf underrun'
+                val preBufferFrames = 3
+                for (i in 0 until preBufferFrames) {
+                    if (!isRecording.get()) break
+                    val bytesRead = record.read(directArray, 0, frameBytes)
+                    if (bytesRead > 0) {
+                        directBuffer.clear()
+                        if (isMuted.get()) {
+                            directBuffer.put(zeroArray, 0, bytesRead)
+                        } else {
+                            directBuffer.put(directArray, 0, bytesRead)
+                        }
+                        directBuffer.position(0)
+                        directBuffer.limit(bytesRead)
+                        SipSdk.writeUplinkPcm(directBuffer, bytesRead)
+                    }
+                }
 
                 while (isRecording.get()) {
                     val bytesRead = record.read(directArray, 0, frameBytes)
