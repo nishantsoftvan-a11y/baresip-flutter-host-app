@@ -48,7 +48,7 @@ PODS:
   - shared_preferences_foundation (0.0.1):
     - Flutter
     - FlutterMacOS
-  - sipsdk_flutter (2.0.0):
+  - sipsdk_flutter (2.0.2):
     - Flutter
   - SwiftyGif (5.4.5)
 
